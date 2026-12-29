@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Smart Dairy Monitoring and Management</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f1f6f3;--card:#fff;--ink:#14261f;--mute:#566b62;--main:#17624a;--on:#fff;--line:#cfddd5;--warn:#a8480f}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#0f1a16;--card:#17261f;--ink:#e7f0eb;--mute:#9db3a9;--main:#6fd0a8;--on:#08150f;--line:#2b4035;--warn:#ffab73}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#0f1a16;--card:#17261f;--ink:#e7f0eb;--mute:#9db3a9;--main:#6fd0a8;--on:#08150f;--line:#2b4035;--warn:#ffab73}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:46rem;margin:auto;padding:1rem}
+h1{font-size:1.6rem;line-height:1.2;color:var(--main);margin:.5rem 0 1rem}h2{font-size:1.1rem}
+nav{display:flex;gap:.4rem;border-bottom:2px solid var(--line);padding-bottom:.6rem}
+button{font:inherit;cursor:pointer;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:.45rem .8rem}
+button.on,form button{background:var(--main);color:var(--on);border-color:var(--main)}
+.stats,form{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.7rem}
+.stats div{background:var(--card);border-left:4px solid var(--main);padding:.7rem}
+.stats b{display:block;font-size:1.5rem}
+label{display:grid;gap:.2rem;font-size:.9rem;color:var(--mute)}
+input,select{font:inherit;width:100%;min-width:0;padding:.45rem;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:6px}
+form button{align-self:end}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:.45rem;border-bottom:1px solid var(--line);white-space:nowrap}
+#chart{display:flex;align-items:flex-end;gap:.4rem;height:11rem}
+#chart div{flex:1;text-align:center;font-size:.75rem}#chart i{display:block;background:var(--main);border-radius:4px 4px 0 0}
+.warn{color:var(--warn);font-weight:600}section[hidden]{display:none}
+</style></head><body><main>
+<h1>Smart Dairy Monitoring and Management</h1>
+<nav><button data-t="home" class="on">Dashboard</button><button data-t="milk">Milk entry</button><button data-t="feed">Feed entry</button></nav>
+
+<section id="home">
+<h2>Today</h2><div class="stats" id="stats"></div>
+<h2>Milk in the last 7 days (litres)</h2><div id="chart"></div>
+<h2>Alerts</h2><div id="alerts"></div>
+</section>
+
+<section id="milk" hidden>
+<h2>Add milk details</h2>
+<form id="mf">
+<label>Date<input type="date" name="date" required></label>
+<label>Session<select name="session"><option>Morning</option><option>Evening</option></select></label>
+<label>Cow ID or name<input name="cow" list="cows" required></label>
+<label>Milk (litres)<input type="number" name="litres" min="0" step="0.1" required></label>
+<label>Fat %<input type="number" name="fat" min="0" max="15" step="0.1"></label>
+<button>Save milk entry</button></form>
+<h2>Milk records</h2><div class="wrap" id="mt"></div>
+</section>
+
+<section id="feed" hidden>
+<h2>Add daily feed details</h2>
+<form id="ff">
+<label>Date<input type="date" name="date" required></label>
+<label>Cow ID or name<input name="cow" list="cows" required></label>
+<label>Feed type<select name="type"><option>Green fodder</option><option>Dry fodder</option><option>Concentrate</option><option>Silage</option><option>Mineral mixture</option></select></label>
+<label>Quantity (kg)<input type="number" name="kg" min="0" step="0.01" required></label>
+<label>Cost per kg (₹)<input type="number" name="rate" min="0" step="0.01"></label>
+<button>Save feed entry</button></form>
+<h2>Feed records</h2><div class="wrap" id="ft"></div>
+</section>
+<datalist id="cows"></datalist>
+<p id="msg" role="status"></p>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let db={milk:[],feed:[]},canSave=true;
+try{const s=localStorage.getItem('dairy');if(s)db=JSON.parse(s)}catch(e){canSave=false}
+const day=(n=0)=>{const d=new Date();d.setDate(d.getDate()-n);return new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10)};
+const esc=v=>String(v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sum=(a,f)=>a.reduce((t,x)=>t+f(x),0);
+function table(k,cols){
+ const rows=db[k].map((r,i)=>[r,i]).sort((a,b)=>b[0].date.localeCompare(a[0].date));
+ return rows.length?'<table><tr>'+cols.map(c=>'<th>'+c[0]+'</th>').join('')+'<th></th></tr>'+rows.map(([r,i])=>'<tr>'+cols.map(c=>'<td>'+esc(r[c[1]]||'-')+'</td>').join('')+`<td><button data-k="${k}" data-i="${i}">Delete</button></td></tr>`).join('')+'</table>':'<p>No records yet. Add your first entry above.</p>';
+}
+function draw(){
+ const t=day(),m=db.milk.filter(r=>r.date===t),f=db.feed.filter(r=>r.date===t);
+ $('#stats').innerHTML=[['Milk',sum(m,r=>+r.litres).toFixed(1)+' L'],['Feed given',sum(f,r=>+r.kg).toFixed(1)+' kg'],['Feed cost','₹'+sum(f,r=>r.kg*r.rate).toFixed(0)],['Cows milked',new Set(m.map(r=>r.cow)).size]].map(x=>`<div>${x[0]}<b>${x[1]}</b></div>`).join('');
+ const week=[6,5,4,3,2,1,0].map(n=>[day(n),sum(db.milk.filter(r=>r.date===day(n)),r=>+r.litres)]);
+ const max=Math.max(1,...week.map(w=>w[1]));
+ $('#chart').innerHTML=week.map(([d,v])=>`<div>${v.toFixed(0)}<i style="height:${v/max*8}rem"></i>${d.slice(8)}/${d.slice(5,7)}</div>`).join('');
+ const groups={};[...db.milk].sort((a,b)=>a.date.localeCompare(b.date)).forEach(r=>(groups[r.cow+' ('+r.session.toLowerCase()+')']??=[]).push(+r.litres));
+ const low=Object.entries(groups).filter(([,v])=>v.length>1&&v.at(-1)<0.8*sum(v.slice(0,-1),x=>x)/(v.length-1));
+ $('#alerts').innerHTML=low.length?low.map(([c])=>`<p class="warn">${esc(c)}: latest milk is over 20% below its average. Check the cow’s health and feed.</p>`).join(''):'<p>No drop in milk yield detected.</p>';
+ $('#mt').innerHTML=table('milk',[['Date','date'],['Session','session'],['Cow','cow'],['Litres','litres'],['Fat %','fat']]);
+ $('#ft').innerHTML=table('feed',[['Date','date'],['Cow','cow'],['Feed','type'],['Kg','kg'],['₹/kg','rate']]);
+ $('#cows').innerHTML=[...new Set([...db.milk,...db.feed].map(r=>r.cow))].map(c=>`<option value="${esc(c)}">`).join('');
+}
+function save(text){
+ try{if(!canSave)throw 0;localStorage.setItem('dairy',JSON.stringify(db))}catch(e){text='Shown here, but this browser could not store it.'}
+ $('#msg').textContent=text;draw();
+}
+for(const [id,k] of [['#mf','milk'],['#ff','feed']]){
+ const form=$(id);form.date.value=day();
+ form.onsubmit=e=>{e.preventDefault();const r=Object.fromEntries(new FormData(form));r.cow=r.cow.trim();if(!r.cow)return;db[k].push(r);form.reset();form.date.value=r.date;save(k==='milk'?'Milk entry saved.':'Feed entry saved.')};
+}
+document.onclick=e=>{const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.t){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==b.dataset.t);document.querySelectorAll('nav button').forEach(x=>x.classList.toggle('on',x===b));$('#msg').textContent=''}
+ if(b.dataset.k){if(b.textContent==='Delete'){b.textContent='Tap again to delete';return}db[b.dataset.k].splice(+b.dataset.i,1);save('Entry deleted.')}
+};
+draw();
+</script></body></html>
